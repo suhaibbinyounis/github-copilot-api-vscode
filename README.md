@@ -248,6 +248,9 @@ Customize in VS Code Settings (`githubCopilotApi.*`):
 | `server.allowedHosts` | `[]` | Additional exact Host names accepted by HTTP and WebSocket APIs through a reverse proxy |
 | `server.allowedOrigins` | `[]` | Exact browser origins allowed to call the APIs cross-origin |
 | `server.autoStart` | false | Start server when VS Code opens |
+| `tools.include` | `[]` | Glob patterns of auto-discovered tools to expose on `/v1/tools` and forward to models |
+| `tools.exclude` | `[]` | Glob patterns of auto-discovered tools to exclude from `/v1/tools` and model requests |
+| `tools.maxTools` | `128` | Maximum tools forwarded per request (and listed by `/v1/tools` unless `?all=true`) |
 
 For advanced options (TLS, IP allowlisting, audit logging), see [CONTRIBUTING.md](CONTRIBUTING.md).
 

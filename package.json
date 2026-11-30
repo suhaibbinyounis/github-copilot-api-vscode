@@ -3,7 +3,7 @@
   "displayName": "GitHub Copilot API Gateway",
   "description": "Free & open-source universal API Gateway for all VS Code language models. Auto-discovers GitHub Copilot, Gemini, Ollama & any AI extension — exposing them via local OpenAI, Anthropic, Google & Llama compatible APIs. One endpoint, every model. Use with Cursor, LangChain, Agents & more.",
   "icon": "media/icon.png",
-  "version": "2.15.5",
+  "version": "2.16.0",
   "author": {
     "name": "Suhaib Bin Younis",
     "email": "vscode@suhaib.in",
@@ -378,6 +378,28 @@
           "type": "boolean",
           "default": true,
           "description": "Enable or disable MCP support globally."
+        },
+        "githubCopilotApi.tools.include": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Glob patterns of auto-discovered tool names (VS Code native and MCP tools) to include in /v1/tools and language model requests. When non-empty, only matching tools are forwarded. Supports * and ? wildcards. Example: [\"copilot_*\", \"python_*\"]. Leave empty to include all tools (subject to exclude patterns)."
+        },
+        "githubCopilotApi.tools.exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Glob patterns of auto-discovered tool names (VS Code native and MCP tools) to exclude from /v1/tools and language model requests. Applied after include patterns. Supports * and ? wildcards. Example: [\"mcp_code-review-g_*\", \"debug_java_*\"]."
+        },
+        "githubCopilotApi.tools.maxTools": {
+          "type": "number",
+          "default": 128,
+          "minimum": 1,
+          "description": "Maximum number of tools exposed on /v1/tools and forwarded to language model requests. VS Code enforces a 128-tool limit per request. Tools explicitly sent by the client request are prioritized first; remaining slots are filled with auto-discovered tools up to this limit."
         },
         "githubCopilotApi.tunnel.cloudflaredPath": {
           "type": "string",

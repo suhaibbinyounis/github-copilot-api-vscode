@@ -17089,6 +17089,7 @@ var require_applicationinsights_common = __commonJS({
       var _DYN_LENGTH = "length";
       var _DYN_WARN_TO_CONSOLE = "warnToConsole";
       var _DYN_THROW_INTERNAL = "throwInternal";
+      var _DYN_SET_DF = "setDf";
       var _DYN_WATCH = "watch";
       var _DYN_APPLY = "apply";
       var _DYN_PUSH = "push";
@@ -17105,25 +17106,26 @@ var require_applicationinsights_common = __commonJS({
       var _DYN_VALUE = "value";
       var _DYN_UNLOAD = "unload";
       var _DYN_REASON = "reason";
-      var _DYN_FLUSH = "flush";
       var _DYN_LOGGING_LEVEL_CONSOL4 = "loggingLevelConsole";
       var _DYN_JOIN = "join";
       var _DYN_MESSAGE_ID = "messageId";
       var _DYN_MESSAGE = "message";
       var _DYN_DIAG_LOG = "diagLog";
       var _DYN_SPLIT = "split";
-      var _DYN_DATA = "data";
-      var _DYN_CONFIG = "config";
       var _DYN_REPLACE = "replace";
-      var _DYN_HOST = "host";
+      var _DYN_SUCCESS = "success";
       var _DYN_EXCEPTION = "exception";
-      var _DYN_TYPE = "type";
-      var _DYN_MATCH = "match";
+      var _DYN_INTERVAL = "interval";
+      var _DYN_HOST = "host";
+      var _DYN_CONFIG = "config";
+      var _DYN_DATA = "data";
       var _DYN_SET_TRACE_FLAGS = "setTraceFlags";
       var _DYN_PATHNAME = "pathname";
       var _DYN_TRACE_STATE = "traceState";
       var _DYN_COUNT = "count";
       var _DYN_PRE_TRIGGER_DATE = "preTriggerDate";
+      var _DYN_THROTTLE_MGR_CFG = "throttleMgrCfg";
+      var _DYN_SAMPLING_RATE = "samplingRate";
       var _DYN_GET_UTCDATE = "getUTCDate";
       var _DYN_BASE_DATA = "baseData";
       var _DYN_PROPERTIES = "properties";
@@ -17131,6 +17133,7 @@ var require_applicationinsights_common = __commonJS({
       var _DYN_DURATION = "duration";
       var _DYN_TO_STRING = "toString";
       var _DYN_HANDLER = "handler";
+      var _DYN_TYPE = "type";
       var _DYN_EVT_NAME = "evtName";
       var _DYN_CONCAT = "concat";
       var _DYN_INGESTIONENDPOINT = "ingestionendpoint";
@@ -17138,6 +17141,7 @@ var require_applicationinsights_common = __commonJS({
       var _DYN_SUBSTRING = "substring";
       var _DYN_REMOVE_ITEM = "removeItem";
       var _DYN_GET_ATTRIBUTE = "getAttribute";
+      var _DYN_MATCH = "match";
       var _DYN_CORRELATION_HEADER_E8 = "correlationHeaderExcludePatterns";
       var _DYN_MEASUREMENTS = "measurements";
       var _DYN_SIZE_IN_BYTES = "sizeInBytes";
@@ -17572,6 +17576,19 @@ var require_applicationinsights_common = __commonJS({
         return target;
       }
       // @__NO_SIDE_EFFECTS__
+      function isFeatureEnabled(feature, cfg, sdkDefaultState) {
+        var ft = cfg && cfg.featureOptIn && cfg.featureOptIn[feature];
+        if (feature && ft) {
+          var mode = ft.mode;
+          if (mode === 3) {
+            return true;
+          } else if (mode === 2) {
+            return false;
+          }
+        }
+        return sdkDefaultState;
+      }
+      // @__NO_SIDE_EFFECTS__
       function stringToBoolOrDefault(str, defaultValue) {
         if (defaultValue === void 0) {
           defaultValue = false;
@@ -17962,7 +17979,7 @@ var require_applicationinsights_common = __commonJS({
         }
         return result;
       }
-      var version3 = "3.4.4";
+      var version3 = "3.4.6";
       var instanceName = "." + newId(6);
       var _dataUid = 0;
       function _canAcceptData(target) {
@@ -18398,7 +18415,7 @@ var require_applicationinsights_common = __commonJS({
             callback({
               cfg: cfgHandler.cfg,
               set: cfgHandler.set.bind(cfgHandler),
-              setDf: cfgHandler.setDf.bind(cfgHandler),
+              setDf: cfgHandler[_DYN_SET_DF].bind(cfgHandler),
               ref: cfgHandler.ref.bind(cfgHandler),
               rdOnly: cfgHandler.rdOnly.bind(cfgHandler)
             });
@@ -18592,7 +18609,7 @@ var require_applicationinsights_common = __commonJS({
       function createDynamicConfig(config2, defaultConfig, logger, inPlace) {
         var dynamicHandler = _createDynamicHandler(logger, config2 || {}, inPlace);
         if (defaultConfig) {
-          dynamicHandler.setDf(dynamicHandler.cfg, defaultConfig);
+          dynamicHandler[_DYN_SET_DF](dynamicHandler.cfg, defaultConfig);
         }
         return dynamicHandler;
       }
@@ -19487,6 +19504,164 @@ var require_applicationinsights_common = __commonJS({
       var RemoteDependencyDataType = "RemoteDependencyData";
       var RequestDataType = "RequestData";
       var TraceDataType = "MessageData";
+      var StorageType = /* @__PURE__ */ createEnumStyle({
+        LocalStorage: 0,
+        SessionStorage: 1
+      });
+      var DistributedTracingModes = /* @__PURE__ */ createEnumStyle({
+        AI: 0,
+        AI_AND_W3C: 1,
+        W3C: 2,
+        AI_AND_W3C_TRACE: 17,
+        W3C_TRACE: 18,
+        _BaseMask: 15,
+        _W3CTraceState: 16
+      });
+      var EventPersistence = /* @__PURE__ */ createEnumStyle({
+        Normal: 1,
+        Critical: 2
+      });
+      var _canUseLocalStorage = void 0;
+      var _canUseSessionStorage = void 0;
+      var _storagePrefix = STR_EMPTY;
+      function _getLocalStorageObject() {
+        if (utlCanUseLocalStorage()) {
+          return _getVerifiedStorageObject(StorageType.LocalStorage);
+        }
+        return null;
+      }
+      function _getVerifiedStorageObject(storageType) {
+        try {
+          if (/* @__PURE__ */ isNullOrUndefined(getGlobal())) {
+            return null;
+          }
+          var uid = (/* @__PURE__ */ new Date())[_DYN_TO_STRING]();
+          var storage = /* @__PURE__ */ getInst(storageType === StorageType.LocalStorage ? "localStorage" : "sessionStorage");
+          var name_1 = _storagePrefix + uid;
+          storage.setItem(name_1, uid);
+          var fail = storage.getItem(name_1) !== uid;
+          storage[_DYN_REMOVE_ITEM](name_1);
+          if (!fail) {
+            return storage;
+          }
+        } catch (exception) {
+        }
+        return null;
+      }
+      function _getSessionStorageObject() {
+        if (utlCanUseSessionStorage()) {
+          return _getVerifiedStorageObject(StorageType.SessionStorage);
+        }
+        return null;
+      }
+      function utlDisableStorage() {
+        _canUseLocalStorage = false;
+        _canUseSessionStorage = false;
+      }
+      function utlSetStoragePrefix(storagePrefix) {
+        _storagePrefix = storagePrefix || STR_EMPTY;
+      }
+      function utlEnableStorage() {
+        _canUseLocalStorage = utlCanUseLocalStorage(true);
+        _canUseSessionStorage = utlCanUseSessionStorage(true);
+      }
+      function utlCanUseLocalStorage(reset) {
+        if (reset || _canUseLocalStorage === void 0) {
+          _canUseLocalStorage = !!_getVerifiedStorageObject(StorageType.LocalStorage);
+        }
+        return _canUseLocalStorage;
+      }
+      function utlGetLocalStorage(logger, name) {
+        var storage = _getLocalStorageObject();
+        if (storage !== null) {
+          try {
+            return storage.getItem(name);
+          } catch (e) {
+            _canUseLocalStorage = false;
+            _throwInternal(logger, 2, 1, "Browser failed read of local storage. " + /* @__PURE__ */ getExceptionName(e), { exception: /* @__PURE__ */ dumpObj(e) });
+          }
+        }
+        return null;
+      }
+      function utlSetLocalStorage(logger, name, data) {
+        var storage = _getLocalStorageObject();
+        if (storage !== null) {
+          try {
+            storage.setItem(name, data);
+            return true;
+          } catch (e) {
+            _canUseLocalStorage = false;
+            _throwInternal(logger, 2, 3, "Browser failed write to local storage. " + /* @__PURE__ */ getExceptionName(e), { exception: /* @__PURE__ */ dumpObj(e) });
+          }
+        }
+        return false;
+      }
+      function utlRemoveStorage(logger, name) {
+        var storage = _getLocalStorageObject();
+        if (storage !== null) {
+          try {
+            storage[_DYN_REMOVE_ITEM](name);
+            return true;
+          } catch (e) {
+            _canUseLocalStorage = false;
+            _throwInternal(logger, 2, 5, "Browser failed removal of local storage item. " + /* @__PURE__ */ getExceptionName(e), { exception: /* @__PURE__ */ dumpObj(e) });
+          }
+        }
+        return false;
+      }
+      function utlCanUseSessionStorage(reset) {
+        if (reset || _canUseSessionStorage === void 0) {
+          _canUseSessionStorage = !!_getVerifiedStorageObject(StorageType.SessionStorage);
+        }
+        return _canUseSessionStorage;
+      }
+      function utlGetSessionStorageKeys() {
+        var keys = [];
+        if (utlCanUseSessionStorage()) {
+          objForEachKey(/* @__PURE__ */ getInst("sessionStorage"), function(key) {
+            keys[_DYN_PUSH](key);
+          });
+        }
+        return keys;
+      }
+      function utlGetSessionStorage(logger, name) {
+        var storage = _getSessionStorageObject();
+        if (storage !== null) {
+          try {
+            return storage.getItem(name);
+          } catch (e) {
+            _canUseSessionStorage = false;
+            _throwInternal(logger, 2, 2, "Browser failed read of session storage. " + /* @__PURE__ */ getExceptionName(e), { exception: /* @__PURE__ */ dumpObj(e) });
+          }
+        }
+        return null;
+      }
+      function utlSetSessionStorage(logger, name, data) {
+        var storage = _getSessionStorageObject();
+        if (storage !== null) {
+          try {
+            storage.setItem(name, data);
+            return true;
+          } catch (e) {
+            _canUseSessionStorage = false;
+            _throwInternal(logger, 2, 4, "Browser failed write to session storage. " + /* @__PURE__ */ getExceptionName(e), { exception: /* @__PURE__ */ dumpObj(e) });
+          }
+        }
+        return false;
+      }
+      function utlRemoveSessionStorage(logger, name) {
+        var storage = _getSessionStorageObject();
+        if (storage !== null) {
+          try {
+            storage[_DYN_REMOVE_ITEM](name);
+            return true;
+          } catch (e) {
+            _canUseSessionStorage = false;
+            _throwInternal(logger, 2, 6, "Browser failed removal of session storage item. " + /* @__PURE__ */ getExceptionName(e), { exception: /* @__PURE__ */ dumpObj(e) });
+          }
+        }
+        return false;
+      }
       var strOnPrefix = "on";
       var strAttachEvent = "attachEvent";
       var strAddEventHelper = "addEventListener";
@@ -20000,165 +20175,8 @@ var require_applicationinsights_common = __commonJS({
         }
         return traceCtx;
       }
-      var StorageType = /* @__PURE__ */ createEnumStyle({
-        LocalStorage: 0,
-        SessionStorage: 1
-      });
-      var DistributedTracingModes = /* @__PURE__ */ createEnumStyle({
-        AI: 0,
-        AI_AND_W3C: 1,
-        W3C: 2,
-        AI_AND_W3C_TRACE: 17,
-        W3C_TRACE: 18,
-        _BaseMask: 15,
-        _W3CTraceState: 16
-      });
-      var EventPersistence = /* @__PURE__ */ createEnumStyle({
-        Normal: 1,
-        Critical: 2
-      });
-      var _canUseLocalStorage = void 0;
-      var _canUseSessionStorage = void 0;
-      var _storagePrefix = STR_EMPTY;
-      function _getLocalStorageObject() {
-        if (utlCanUseLocalStorage()) {
-          return _getVerifiedStorageObject(StorageType.LocalStorage);
-        }
-        return null;
-      }
-      function _getVerifiedStorageObject(storageType) {
-        try {
-          if (/* @__PURE__ */ isNullOrUndefined(getGlobal())) {
-            return null;
-          }
-          var uid = (/* @__PURE__ */ new Date())[_DYN_TO_STRING]();
-          var storage = /* @__PURE__ */ getInst(storageType === StorageType.LocalStorage ? "localStorage" : "sessionStorage");
-          var name_1 = _storagePrefix + uid;
-          storage.setItem(name_1, uid);
-          var fail = storage.getItem(name_1) !== uid;
-          storage[_DYN_REMOVE_ITEM](name_1);
-          if (!fail) {
-            return storage;
-          }
-        } catch (exception) {
-        }
-        return null;
-      }
-      function _getSessionStorageObject() {
-        if (utlCanUseSessionStorage()) {
-          return _getVerifiedStorageObject(StorageType.SessionStorage);
-        }
-        return null;
-      }
-      function utlDisableStorage() {
-        _canUseLocalStorage = false;
-        _canUseSessionStorage = false;
-      }
-      function utlSetStoragePrefix(storagePrefix) {
-        _storagePrefix = storagePrefix || STR_EMPTY;
-      }
-      function utlEnableStorage() {
-        _canUseLocalStorage = utlCanUseLocalStorage(true);
-        _canUseSessionStorage = utlCanUseSessionStorage(true);
-      }
-      function utlCanUseLocalStorage(reset) {
-        if (reset || _canUseLocalStorage === void 0) {
-          _canUseLocalStorage = !!_getVerifiedStorageObject(StorageType.LocalStorage);
-        }
-        return _canUseLocalStorage;
-      }
-      function utlGetLocalStorage(logger, name) {
-        var storage = _getLocalStorageObject();
-        if (storage !== null) {
-          try {
-            return storage.getItem(name);
-          } catch (e) {
-            _canUseLocalStorage = false;
-            _throwInternal(logger, 2, 1, "Browser failed read of local storage. " + /* @__PURE__ */ getExceptionName(e), { exception: /* @__PURE__ */ dumpObj(e) });
-          }
-        }
-        return null;
-      }
-      function utlSetLocalStorage(logger, name, data) {
-        var storage = _getLocalStorageObject();
-        if (storage !== null) {
-          try {
-            storage.setItem(name, data);
-            return true;
-          } catch (e) {
-            _canUseLocalStorage = false;
-            _throwInternal(logger, 2, 3, "Browser failed write to local storage. " + /* @__PURE__ */ getExceptionName(e), { exception: /* @__PURE__ */ dumpObj(e) });
-          }
-        }
-        return false;
-      }
-      function utlRemoveStorage(logger, name) {
-        var storage = _getLocalStorageObject();
-        if (storage !== null) {
-          try {
-            storage[_DYN_REMOVE_ITEM](name);
-            return true;
-          } catch (e) {
-            _canUseLocalStorage = false;
-            _throwInternal(logger, 2, 5, "Browser failed removal of local storage item. " + /* @__PURE__ */ getExceptionName(e), { exception: /* @__PURE__ */ dumpObj(e) });
-          }
-        }
-        return false;
-      }
-      function utlCanUseSessionStorage(reset) {
-        if (reset || _canUseSessionStorage === void 0) {
-          _canUseSessionStorage = !!_getVerifiedStorageObject(StorageType.SessionStorage);
-        }
-        return _canUseSessionStorage;
-      }
-      function utlGetSessionStorageKeys() {
-        var keys = [];
-        if (utlCanUseSessionStorage()) {
-          objForEachKey(/* @__PURE__ */ getInst("sessionStorage"), function(key) {
-            keys[_DYN_PUSH](key);
-          });
-        }
-        return keys;
-      }
-      function utlGetSessionStorage(logger, name) {
-        var storage = _getSessionStorageObject();
-        if (storage !== null) {
-          try {
-            return storage.getItem(name);
-          } catch (e) {
-            _canUseSessionStorage = false;
-            _throwInternal(logger, 2, 2, "Browser failed read of session storage. " + /* @__PURE__ */ getExceptionName(e), { exception: /* @__PURE__ */ dumpObj(e) });
-          }
-        }
-        return null;
-      }
-      function utlSetSessionStorage(logger, name, data) {
-        var storage = _getSessionStorageObject();
-        if (storage !== null) {
-          try {
-            storage.setItem(name, data);
-            return true;
-          } catch (e) {
-            _canUseSessionStorage = false;
-            _throwInternal(logger, 2, 4, "Browser failed write to session storage. " + /* @__PURE__ */ getExceptionName(e), { exception: /* @__PURE__ */ dumpObj(e) });
-          }
-        }
-        return false;
-      }
-      function utlRemoveSessionStorage(logger, name) {
-        var storage = _getSessionStorageObject();
-        if (storage !== null) {
-          try {
-            storage[_DYN_REMOVE_ITEM](name);
-            return true;
-          } catch (e) {
-            _canUseSessionStorage = false;
-            _throwInternal(logger, 2, 6, "Browser failed removal of session storage item. " + /* @__PURE__ */ getExceptionName(e), { exception: /* @__PURE__ */ dumpObj(e) });
-          }
-        }
-        return false;
-      }
       var THROTTLE_STORAGE_PREFIX = "appInsightsThrottle";
+      var FEATURE_STORAGE_PREFIX = "feature-";
       var ThrottleMgr = (
         /** @class */
         /* @__PURE__ */ (function() {
@@ -20167,12 +20185,12 @@ var require_applicationinsights_common = __commonJS({
             var _canUseLocalStorage2;
             var _logger;
             var _config;
+            var _featureConfig;
             var _localStorageObj;
             var _isTriggered;
             var _namePrefix;
             var _queue;
             var _isReady = false;
-            var _isSpecificDaysGiven = false;
             _initConfig();
             _self["_getDbgPlgTargets"] = function() {
               return [_queue];
@@ -20185,33 +20203,27 @@ var require_applicationinsights_common = __commonJS({
               var cfg = _getCfgByKey(msgId);
               return _canThrottle(cfg, _canUseLocalStorage2, localObj);
             };
+            _self.useFeature = function(feature, callback, sdkDefaultState) {
+              if (!feature || !callback || /* @__PURE__ */ isFeatureEnabled(feature, core[_DYN_CONFIG], sdkDefaultState) !== true) {
+                return null;
+              }
+              return _flushCallback(feature, callback, true, true, sdkDefaultState);
+            };
             _self.isTriggered = function(msgId) {
               return _isTrigger(msgId);
             };
             _self.isReady = function() {
               return _isReady;
             };
-            _self[_DYN_FLUSH] = function(msgId) {
-              try {
-                var queue = _getQueueByKey(msgId);
-                if (queue && queue[_DYN_LENGTH] > 0) {
-                  var items = queue.slice(0);
-                  _queue[msgId] = [];
-                  arrForEach(items, function(item) {
-                    _flushMessage(item.msgID, item[_DYN_MESSAGE], item.severity, false);
-                  });
-                  return true;
-                }
-              } catch (err) {
-              }
-              return false;
+            _self.flush = function(msgId) {
+              return _flushQueue(_getMapKey(msgId, false));
             };
             _self.flushAll = function() {
               try {
                 if (_queue) {
                   var result_1 = true;
                   objForEachKey(_queue, function(key) {
-                    var isFlushed = _self[_DYN_FLUSH](parseInt(key));
+                    var isFlushed = _flushQueue(key);
                     result_1 = result_1 && isFlushed;
                   });
                   return result_1;
@@ -20231,35 +20243,48 @@ var require_applicationinsights_common = __commonJS({
               return null;
             };
             _self.sendMessage = function(msgID, message, severity) {
-              return _flushMessage(msgID, message, severity, true);
+              return _flushCallback(msgID, function() {
+                _sendMessage(msgID, _logger, message, severity);
+              }, true, false);
             };
-            function _flushMessage(msgID, message, severity, saveUnsentMsg) {
+            function _flushCallback(key, callback, saveUnsent, isFeature, sdkDefaultState) {
+              if (isFeature && /* @__PURE__ */ isFeatureEnabled(key + "", core[_DYN_CONFIG], sdkDefaultState) !== true) {
+                return null;
+              }
               if (_isReady) {
-                var isSampledIn = _canSampledIn(msgID);
-                if (!isSampledIn) {
-                  return;
+                var cfg = _getCfgByKey(key, isFeature);
+                if (isFeature && !cfg) {
+                  callback();
+                  return {
+                    isThrottled: true,
+                    throttleNum: 1
+                  };
                 }
-                var cfg = _getCfgByKey(msgID);
-                var localStorageObj = _getLocalStorageObjByKey(msgID);
+                var isSampledIn = _canSampledIn(cfg);
+                if (!isSampledIn) {
+                  return null;
+                }
+                var localStorageObj = _getLocalStorageObjByKey(key, isFeature);
                 var canThrottle = _canThrottle(cfg, _canUseLocalStorage2, localStorageObj);
                 var throttled = false;
                 var number4 = 0;
-                var isTriggered = _isTrigger(msgID);
+                var isTriggered = _isTrigger(key, isFeature);
+                var mapKey = _getMapKey(key, isFeature);
                 try {
                   if (canThrottle && !isTriggered) {
                     number4 = mathMin(cfg.limit.maxSendNumber, localStorageObj[_DYN_COUNT] + 1);
                     localStorageObj[_DYN_COUNT] = 0;
                     throttled = true;
-                    _isTriggered[msgID] = true;
+                    _isTriggered[mapKey] = true;
                     localStorageObj[_DYN_PRE_TRIGGER_DATE] = /* @__PURE__ */ new Date();
                   } else {
-                    _isTriggered[msgID] = canThrottle;
+                    _isTriggered[mapKey] = canThrottle;
                     localStorageObj[_DYN_COUNT] += 1;
                   }
-                  var localStorageName = _getLocalStorageName(msgID);
+                  var localStorageName = _getLocalStorageName(key, _namePrefix, isFeature);
                   _resetLocalStorage(_logger, localStorageName, localStorageObj);
                   for (var i = 0; i < number4; i++) {
-                    _sendMessage(msgID, _logger, message, severity);
+                    callback();
                   }
                 } catch (e) {
                 }
@@ -20268,52 +20293,87 @@ var require_applicationinsights_common = __commonJS({
                   throttleNum: number4
                 };
               } else {
-                if (!!saveUnsentMsg) {
-                  var queue = _getQueueByKey(msgID);
+                if (!!saveUnsent) {
+                  var queue = _getQueueByKey(key, isFeature);
                   queue[_DYN_PUSH]({
-                    msgID,
-                    message,
-                    severity
+                    key,
+                    callback,
+                    isFeature: !!isFeature,
+                    sdkDefaultState
                   });
                 }
               }
               return null;
             }
+            function _flushQueue(mapKey) {
+              try {
+                var queue = _queue[mapKey];
+                if (queue && queue[_DYN_LENGTH] > 0) {
+                  var items = queue.slice(0);
+                  _queue[mapKey] = [];
+                  arrForEach(items, function(item) {
+                    _flushCallback(item.key, item.callback, false, item.isFeature, item.sdkDefaultState);
+                  });
+                  return true;
+                }
+              } catch (err) {
+              }
+              return false;
+            }
             function _initConfig() {
               _logger = /* @__PURE__ */ safeGetLogger(core);
-              _isTriggered = {};
-              _localStorageObj = {};
-              _queue = {};
-              _config = {};
+              _isTriggered = objCreate(null);
+              _localStorageObj = objCreate(null);
+              _queue = objCreate(null);
+              _config = objCreate(null);
+              _featureConfig = objCreate(null);
               _setCfgByKey(109);
               _namePrefix = !/* @__PURE__ */ isNullOrUndefined(namePrefix) ? namePrefix : "";
               core.addUnloadHook(onConfigChange(core[_DYN_CONFIG], function(details) {
                 var coreConfig = details.cfg;
                 _canUseLocalStorage2 = utlCanUseLocalStorage();
-                var configMgr = coreConfig.throttleMgrCfg || {};
+                var configMgr = coreConfig[_DYN_THROTTLE_MGR_CFG] || {};
                 objForEachKey(configMgr, function(key, cfg) {
-                  _setCfgByKey(parseInt(key), cfg);
+                  _setCfgByKey(key, cfg, true);
+                  var msgId = parseInt(key);
+                  if (msgId + "" === key) {
+                    _setCfgByKey(msgId, cfg, false);
+                  }
                 });
               }));
             }
-            function _getCfgByKey(msgID) {
-              return _config[msgID] || _config[109];
+            function _getCfgByKey(key, isFeature) {
+              if (isFeature) {
+                var feature = key + "";
+                var coreConfig = core[_DYN_CONFIG];
+                var featureCfg = coreConfig[_DYN_THROTTLE_MGR_CFG] && coreConfig[_DYN_THROTTLE_MGR_CFG][feature];
+                if (featureCfg) {
+                  _setCfgByKey(feature, featureCfg, true);
+                } else {
+                  delete _featureConfig[feature];
+                }
+                return _featureConfig[feature];
+              }
+              return _config[+key] || _config[109];
             }
-            function _setCfgByKey(msgID, config2) {
+            function _setCfgByKey(key, config2, isFeature) {
               var _a3, _b;
               try {
                 var cfg = config2 || {};
                 var curCfg = {};
                 curCfg[STR_DISABLED] = !!cfg[STR_DISABLED];
-                var configInterval = cfg.interval || {};
-                _isSpecificDaysGiven = (configInterval === null || configInterval === void 0 ? void 0 : configInterval.daysOfMonth) && (configInterval === null || configInterval === void 0 ? void 0 : configInterval.daysOfMonth[_DYN_LENGTH]) > 0;
-                curCfg.interval = _getIntervalConfig(configInterval);
+                var configInterval = cfg[_DYN_INTERVAL] || {};
+                curCfg[_DYN_INTERVAL] = _getIntervalConfig(configInterval);
                 var limit = {
-                  samplingRate: ((_a3 = cfg.limit) === null || _a3 === void 0 ? void 0 : _a3.samplingRate) || 100,
+                  samplingRate: !/* @__PURE__ */ isNullOrUndefined((_a3 = cfg.limit) === null || _a3 === void 0 ? void 0 : _a3.samplingRate) ? cfg.limit[_DYN_SAMPLING_RATE] : 100,
                   maxSendNumber: ((_b = cfg.limit) === null || _b === void 0 ? void 0 : _b.maxSendNumber) || 1
                 };
                 curCfg.limit = limit;
-                _config[msgID] = curCfg;
+                if (isFeature) {
+                  _featureConfig[key + ""] = curCfg;
+                } else {
+                  _config[+key] = curCfg;
+                }
               } catch (e) {
               }
             }
@@ -20321,11 +20381,11 @@ var require_applicationinsights_common = __commonJS({
               interval = interval || {};
               var monthInterval = interval === null || interval === void 0 ? void 0 : interval.monthInterval;
               var dayInterval = interval === null || interval === void 0 ? void 0 : interval.dayInterval;
+              var isSpecificDaysGiven = (interval === null || interval === void 0 ? void 0 : interval.daysOfMonth) && (interval === null || interval === void 0 ? void 0 : interval.daysOfMonth[_DYN_LENGTH]) > 0;
               if (/* @__PURE__ */ isNullOrUndefined(monthInterval) && /* @__PURE__ */ isNullOrUndefined(dayInterval)) {
                 interval.monthInterval = 3;
-                if (!_isSpecificDaysGiven) {
+                if (!isSpecificDaysGiven) {
                   interval.daysOfMonth = [28];
-                  _isSpecificDaysGiven = true;
                 }
               }
               interval = {
@@ -20339,14 +20399,14 @@ var require_applicationinsights_common = __commonJS({
               if (config2 && !config2[STR_DISABLED] && canUseLocalStorage && !/* @__PURE__ */ isNullOrUndefined(localStorageObj)) {
                 var curDate = _getThrottleDate();
                 var date5 = localStorageObj.date;
-                var interval = config2.interval;
+                var interval = config2[_DYN_INTERVAL];
                 var monthCheck = 1;
                 if (interval === null || interval === void 0 ? void 0 : interval.monthInterval) {
                   var monthExpand = (curDate.getUTCFullYear() - date5.getUTCFullYear()) * 12 + curDate.getUTCMonth() - date5.getUTCMonth();
                   monthCheck = _checkInterval(interval.monthInterval, 0, monthExpand);
                 }
                 var dayCheck = 1;
-                if (_isSpecificDaysGiven) {
+                if ((interval === null || interval === void 0 ? void 0 : interval.daysOfMonth) && interval.daysOfMonth[_DYN_LENGTH] > 0) {
                   dayCheck = arrIndexOf(interval.daysOfMonth, curDate[_DYN_GET_UTCDATE]());
                 } else if (interval === null || interval === void 0 ? void 0 : interval.dayInterval) {
                   var daySpan = mathFloor((curDate.getTime() - date5.getTime()) / 864e5);
@@ -20356,10 +20416,10 @@ var require_applicationinsights_common = __commonJS({
               }
               return false;
             }
-            function _getLocalStorageName(msgKey, prefix) {
+            function _getLocalStorageName(key, prefix, isFeature) {
               var fix = !/* @__PURE__ */ isNullOrUndefined(prefix) ? prefix : "";
-              if (msgKey) {
-                return THROTTLE_STORAGE_PREFIX + fix + "-" + msgKey;
+              if (key) {
+                return THROTTLE_STORAGE_PREFIX + fix + "-" + (isFeature ? FEATURE_STORAGE_PREFIX : "") + key;
               }
               return null;
             }
@@ -20425,45 +20485,47 @@ var require_applicationinsights_common = __commonJS({
             function _sendMessage(msgID, logger, message, severity) {
               _throwInternal(logger, severity || 1, msgID, message);
             }
-            function _canSampledIn(msgID) {
+            function _canSampledIn(cfg) {
               try {
-                var cfg = _getCfgByKey(msgID);
-                return randomValue(1e6) <= cfg.limit.samplingRate;
+                return cfg.limit[_DYN_SAMPLING_RATE] > 0 && randomValue(1e6) <= cfg.limit[_DYN_SAMPLING_RATE];
               } catch (e) {
               }
               return false;
             }
-            function _getLocalStorageObjByKey(key) {
+            function _getMapKey(key, isFeature) {
+              return (isFeature ? FEATURE_STORAGE_PREFIX : "") + key;
+            }
+            function _getLocalStorageObjByKey(key, isFeature) {
               try {
-                var curObj = _localStorageObj[key];
+                var mapKey = _getMapKey(key, isFeature);
+                var curObj = _localStorageObj[mapKey];
                 if (!curObj) {
-                  var localStorageName = _getLocalStorageName(key, _namePrefix);
+                  var localStorageName = _getLocalStorageName(key, _namePrefix, isFeature);
                   curObj = _getLocalStorageObj(utlGetLocalStorage(_logger, localStorageName), _logger, localStorageName);
-                  _localStorageObj[key] = curObj;
+                  _localStorageObj[mapKey] = curObj;
                 }
-                return _localStorageObj[key];
+                return _localStorageObj[mapKey];
               } catch (e) {
               }
               return null;
             }
-            function _isTrigger(key) {
-              var isTrigger = _isTriggered[key];
-              if (/* @__PURE__ */ isNullOrUndefined(isTrigger)) {
-                isTrigger = false;
-                var localStorageObj = _getLocalStorageObjByKey(key);
-                if (localStorageObj) {
-                  isTrigger = _isTriggeredOnCurDate(localStorageObj[_DYN_PRE_TRIGGER_DATE]);
-                }
-                _isTriggered[key] = isTrigger;
+            function _isTrigger(key, isFeature) {
+              var mapKey = _getMapKey(key, isFeature);
+              var isTrigger = false;
+              var localStorageObj = _getLocalStorageObjByKey(key, isFeature);
+              if (localStorageObj) {
+                isTrigger = _isTriggeredOnCurDate(localStorageObj[_DYN_PRE_TRIGGER_DATE]);
               }
-              return _isTriggered[key];
+              _isTriggered[mapKey] = isTrigger;
+              return isTrigger;
             }
-            function _getQueueByKey(key) {
-              _queue = _queue || {};
-              if (/* @__PURE__ */ isNullOrUndefined(_queue[key])) {
-                _queue[key] = [];
+            function _getQueueByKey(key, isFeature) {
+              _queue = _queue || objCreate(null);
+              var mapKey = _getMapKey(key, isFeature);
+              if (/* @__PURE__ */ isNullOrUndefined(_queue[mapKey])) {
+                _queue[mapKey] = [];
               }
-              return _queue[key];
+              return _queue[mapKey];
             }
           }
           return ThrottleMgr2;
@@ -21195,7 +21257,7 @@ var require_applicationinsights_common = __commonJS({
             _self.ver = 2;
             _self.id = id;
             _self[_DYN_DURATION] = /* @__PURE__ */ msToTimeSpan(value);
-            _self.success = success2;
+            _self[_DYN_SUCCESS] = success2;
             _self.resultCode = "" + resultCode;
             _self[_DYN_TYPE] = /* @__PURE__ */ dataSanitizeString(logger, requestAPI);
             var dependencyFields = AjaxHelperParseDependencyPath(logger, absoluteUrl, method, commandName);
@@ -80647,6 +80709,7 @@ var require_constants2 = __commonJS({
 var require_buffer_util = __commonJS({
   "node_modules/ws/lib/buffer-util.js"(exports2, module2) {
     "use strict";
+    var { websocketMask, websocketUnmask } = require("http");
     var { EMPTY_BUFFER } = require_constants2();
     var FastBuffer = Buffer[Symbol.species];
     function concat(list, totalLength) {
@@ -80701,7 +80764,16 @@ var require_buffer_util = __commonJS({
       toBuffer,
       unmask: _unmask
     };
-    if (!process.env.WS_NO_BUFFER_UTIL) {
+    if (websocketMask) {
+      module2.exports.mask = function(source, mask, output, offset, length) {
+        if (length < 24) _mask(source, mask, output, offset, length);
+        else websocketMask(source, mask, output, offset, length);
+      };
+      module2.exports.unmask = function(buffer, mask) {
+        if (buffer.length < 24) _unmask(buffer, mask);
+        else websocketUnmask(buffer, mask);
+      };
+    } else if (!process.env.WS_NO_BUFFER_UTIL) {
       try {
         const bufferUtil = require("bufferutil");
         module2.exports.mask = function(source, mask, output, offset, length) {
@@ -81764,6 +81836,7 @@ var require_receiver = __commonJS({
             unmask(data, this._mask);
           }
         }
+        this._mask = void 0;
         if (this._opcode > 7) {
           this.controlMessage(data, cb);
           return;
@@ -82096,12 +82169,15 @@ var require_sender = __commonJS({
           target[2] = target[3] = 0;
           target.writeUIntBE(dataLength, 4, 6);
         }
-        if (!options.mask) return [target, data];
+        if (!options.mask) {
+          return dataLength ? [target, data] : [target];
+        }
         target[1] |= 128;
         target[offset - 4] = mask[0];
         target[offset - 3] = mask[1];
         target[offset - 2] = mask[2];
         target[offset - 1] = mask[3];
+        if (!dataLength) return [target];
         if (skipMasking) return [target, data];
         if (merge2) {
           applyMask(data, mask, target, offset, dataLength);
@@ -82858,6 +82934,7 @@ var require_websocket = __commonJS({
     var https = require("https");
     var http = require("http");
     var net = require("net");
+    var querystring = require("querystring");
     var tls = require("tls");
     var { randomBytes, createHash } = require("crypto");
     var { Duplex, Readable } = require("stream");
@@ -82936,12 +83013,17 @@ var require_websocket = __commonJS({
               protocols = [protocols];
             }
           }
-          initAsClient(this, address, protocols, options);
+          options = initAsClient(this, address, protocols, options);
         } else {
-          this._autoPong = options.autoPong;
-          this._closeTimeout = options.closeTimeout;
           this._isServer = true;
         }
+        if (options.autoPong) {
+          this._autoPong = true;
+          this._autoPongComplete = () => autoPongComplete(this);
+          this._pendingAutoPongs = 0;
+          this._maxPendingAutoPongs = options.maxPendingAutoPongs | 0;
+        }
+        this._closeTimeout = options.closeTimeout;
       }
       /**
        * For historical reasons, the custom "nodebuffer" type is used by the default
@@ -83352,6 +83434,7 @@ var require_websocket = __commonJS({
         maxBufferedChunks: 256 * 1024,
         maxFragments: 16 * 1024,
         maxPayload: 100 * 1024 * 1024,
+        maxPendingAutoPongs: 60,
         skipUTF8Validation: false,
         perMessageDeflate: true,
         followRedirects: false,
@@ -83367,8 +83450,6 @@ var require_websocket = __commonJS({
         path: void 0,
         port: void 0
       };
-      websocket._autoPong = opts.autoPong;
-      websocket._closeTimeout = opts.closeTimeout;
       if (!protocolVersions.includes(opts.protocolVersion)) {
         throw new RangeError(
           `Unsupported protocol version: ${opts.protocolVersion} (supported versions: ${protocolVersions.join(", ")})`
@@ -83384,10 +83465,9 @@ var require_websocket = __commonJS({
           throw new SyntaxError(`Invalid URL: ${address}`);
         }
       }
-      if (parsedUrl.protocol === "http:") {
-        parsedUrl.protocol = "ws:";
-      } else if (parsedUrl.protocol === "https:") {
-        parsedUrl.protocol = "wss:";
+      if (parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:") {
+        parsedUrl = new URL2(parsedUrl);
+        parsedUrl.protocol = parsedUrl.protocol === "http:" ? "ws:" : "wss:";
       }
       websocket._url = parsedUrl.href;
       const isSecure = parsedUrl.protocol === "wss:";
@@ -83456,12 +83536,19 @@ var require_websocket = __commonJS({
         }
       }
       if (parsedUrl.username || parsedUrl.password) {
-        opts.auth = `${parsedUrl.username}:${parsedUrl.password}`;
+        const username = querystring.unescape(parsedUrl.username);
+        const password = querystring.unescape(parsedUrl.password);
+        opts.auth = `${username}:${password}`;
       }
       if (isIpcUrl) {
-        const parts = opts.path.split(":");
-        opts.socketPath = parts[0];
-        opts.path = parts[1];
+        const i = opts.path.indexOf(":");
+        if (i === -1) {
+          opts.socketPath = opts.path;
+          opts.path = "";
+        } else {
+          opts.socketPath = opts.path.slice(0, i);
+          opts.path = opts.path.slice(i + 1);
+        }
       }
       let req;
       if (opts.followRedirects) {
@@ -83605,6 +83692,7 @@ var require_websocket = __commonJS({
       } else {
         req.end();
       }
+      return opts;
     }
     function emitErrorAndClose(websocket, err) {
       websocket._readyState = WebSocket2.CLOSING;
@@ -83656,8 +83744,13 @@ var require_websocket = __commonJS({
     function receiverOnConclude(code, reason) {
       const websocket = this[kWebSocket];
       websocket._closeFrameReceived = true;
-      websocket._closeMessage = reason;
       websocket._closeCode = code;
+      if (reason.length === 0) {
+        websocket._closeMessage = EMPTY_BUFFER;
+      } else {
+        websocket._closeMessage = Buffer.allocUnsafeSlow(reason.length);
+        websocket._closeMessage.set(reason);
+      }
       if (websocket._socket[kWebSocket] === void 0) return;
       websocket._socket.removeListener("data", socketOnData);
       process.nextTick(resume, websocket._socket);
@@ -83688,8 +83781,18 @@ var require_websocket = __commonJS({
     }
     function receiverOnPing(data) {
       const websocket = this[kWebSocket];
-      if (websocket._autoPong) websocket.pong(data, !this._isServer, NOOP);
+      if (websocket._autoPong && websocket.readyState === WebSocket2.OPEN) {
+        if (websocket._maxPendingAutoPongs > 0 && websocket._pendingAutoPongs >= websocket._maxPendingAutoPongs) {
+          websocket.terminate();
+        } else {
+          websocket._pendingAutoPongs++;
+          websocket.pong(data, !this._isServer, websocket._autoPongComplete);
+        }
+      }
       websocket.emit("ping", data);
+    }
+    function autoPongComplete(websocket) {
+      websocket._pendingAutoPongs--;
     }
     function receiverOnPong(data) {
       this[kWebSocket].emit("pong", data);
@@ -83944,6 +84047,8 @@ var require_websocket_server = __commonJS({
        *     fragments
        * @param {Number} [options.maxPayload=104857600] The maximum allowed message
        *     size
+       * @param {Number} [options.maxPendingAutoPongs=60] The maximum number of
+       *     pending automatic pongs
        * @param {Boolean} [options.noServer=false] Enable no server mode
        * @param {String} [options.path] Accept only connections matching this path
        * @param {(Boolean|Object)} [options.perMessageDeflate=false] Enable/disable
@@ -83966,6 +84071,7 @@ var require_websocket_server = __commonJS({
           maxBufferedChunks: 256 * 1024,
           maxFragments: 16 * 1024,
           maxPayload: 100 * 1024 * 1024,
+          maxPendingAutoPongs: 60,
           skipUTF8Validation: false,
           perMessageDeflate: false,
           handleProtocols: null,
@@ -85079,10 +85185,81 @@ function normalizeOpenAIToolCallHistory(toolCalls) {
   }).filter((call) => call.name.length > 0);
 }
 
+// src/toolFilter.ts
+var DEFAULT_MAX_TOOLS = 128;
+function normalizePatterns(patterns) {
+  if (!Array.isArray(patterns)) {
+    return [];
+  }
+  return patterns.filter((pattern) => typeof pattern === "string").map((pattern) => pattern.trim()).filter((pattern) => pattern.length > 0);
+}
+function normalizeToolFilterConfig(config2) {
+  const rawMax = config2?.maxTools;
+  const maxTools = typeof rawMax === "number" && Number.isFinite(rawMax) ? Math.max(1, Math.floor(rawMax)) : DEFAULT_MAX_TOOLS;
+  return {
+    include: normalizePatterns(config2?.include),
+    exclude: normalizePatterns(config2?.exclude),
+    maxTools
+  };
+}
+function compileGlobPattern(pattern) {
+  const escaped = pattern.trim().replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+  return new RegExp(`^${escaped}$`, "i");
+}
+function filterTools(tools, getName, config2, reservedSlots = 0) {
+  const normalized = normalizeToolFilterConfig(config2);
+  const includeMatchers = normalized.include.map(compileGlobPattern);
+  const excludeMatchers = normalized.exclude.map(compileGlobPattern);
+  let filtered = [];
+  let excludedCount = 0;
+  for (const tool of tools) {
+    const name = getName(tool);
+    if (includeMatchers.length > 0 && !includeMatchers.some((rx) => rx.test(name))) {
+      excludedCount++;
+      continue;
+    }
+    if (excludeMatchers.some((rx) => rx.test(name))) {
+      excludedCount++;
+      continue;
+    }
+    filtered.push(tool);
+  }
+  const reserved = Number.isFinite(reservedSlots) ? Math.max(0, Math.floor(reservedSlots)) : 0;
+  const available = Math.max(0, normalized.maxTools - reserved);
+  let truncatedCount = 0;
+  if (filtered.length > available) {
+    truncatedCount = filtered.length - available;
+    filtered = filtered.slice(0, available);
+  }
+  return {
+    tools: filtered,
+    excludedCount,
+    truncatedCount
+  };
+}
+function capTools(tools, maxTools) {
+  const limit = Number.isFinite(maxTools) ? Math.max(1, Math.floor(maxTools)) : DEFAULT_MAX_TOOLS;
+  if (tools.length <= limit) {
+    return { tools: [...tools], truncatedCount: 0 };
+  }
+  return {
+    tools: tools.slice(0, limit),
+    truncatedCount: tools.length - limit
+  };
+}
+
 // src/CopilotApiGateway.ts
 var COPILOT_CHAT_EXTENSION_ID = "GitHub.copilot-chat";
 var COPILOT_CHAT_SEARCH_QUERY = "@id:GitHub.copilot-chat";
 var MAX_STRUCTURED_ANTHROPIC_TOOL_PAIRS = 8;
+function getToolFilterConfig() {
+  const cfg = vscode4.workspace.getConfiguration("githubCopilotApi.tools");
+  return normalizeToolFilterConfig({
+    include: cfg.get("include", []),
+    exclude: cfg.get("exclude", []),
+    maxTools: cfg.get("maxTools")
+  });
+}
 var ApiError = class extends Error {
   constructor(status, message, type, code, details) {
     super(message);
@@ -86540,8 +86717,9 @@ ${body}`);
     if (req.method === "GET" && url2.pathname === "/v1/tools") {
       const mcpService = await this.ensureMcpService();
       const mcpTools = mcpService ? await mcpService.getAllTools() : [];
-      const nativeTools = vscode4.lm.tools ? Array.from(vscode4.lm.tools) : [];
-      const allTools = [
+      const rawNativeTools = vscode4.lm.tools ? Array.from(vscode4.lm.tools) : [];
+      const includeAll = url2.searchParams.get("all") === "true";
+      const combinedTools = [
         ...mcpTools.map((t) => ({
           type: "function",
           server: t.serverName,
@@ -86551,7 +86729,7 @@ ${body}`);
             parameters: t.inputSchema || {}
           }
         })),
-        ...nativeTools.map((t) => ({
+        ...rawNativeTools.map((t) => ({
           type: "function",
           server: "vscode",
           function: {
@@ -86561,9 +86739,10 @@ ${body}`);
           }
         }))
       ];
+      const filtered = includeAll ? combinedTools : filterTools(combinedTools, (t) => t.function.name, getToolFilterConfig()).tools;
       this.sendJson(res, 200, {
         object: "list",
-        data: allTools
+        data: filtered
       });
       return;
     }
@@ -87099,7 +87278,7 @@ ${body}`);
       }
       const streamOptions = {};
       if (payload.tools && payload.tools.length > 0) {
-        streamOptions.tools = payload.tools.map((t) => ({
+        streamOptions.tools = this.capToolsForRequest(payload.tools, "Anthropic").map((t) => ({
           name: t.name,
           description: t.description || "",
           inputSchema: t.input_schema
@@ -87379,7 +87558,7 @@ data: ${JSON.stringify({ type: "error", error: { type: apiError.code || "api_err
         justification: "Processing streaming chat request via Copilot API Gateway"
       };
       if (tools && tools.length > 0) {
-        options.tools = tools;
+        options.tools = this.capToolsForRequest(tools, "OpenAI Stream");
         if (toolChoice === "required" || toolChoice === "any") {
           options.toolMode = vscode4.LanguageModelChatToolMode.Required;
         } else {
@@ -88001,7 +88180,7 @@ data: ${JSON.stringify({
       }
       const options = {};
       if (payload.tools && payload.tools.length > 0) {
-        options.tools = payload.tools.map((t) => ({
+        options.tools = this.capToolsForRequest(payload.tools, "Anthropic").map((t) => ({
           name: t.name,
           description: t.description || "",
           inputSchema: t.input_schema
@@ -88182,18 +88361,34 @@ data: ${JSON.stringify({
       throw new ApiError(404, `Model "${model}" not found.Available models: ${copilotModels.map((m) => m.id).join(", ")}`, "invalid_request_error", "model_not_found");
     }
     const baseTools = this.normalizeTools(payload?.tools || payload?.functions) || [];
+    const toolFilterConfig = getToolFilterConfig();
     const mcpService = await this.ensureMcpService();
     const mcpTools = mcpService ? await mcpService.getAllTools() : [];
-    const mappedMcpTools = mcpTools.map((t) => ({
+    const rawMappedMcpTools = mcpTools.map((t) => ({
       name: `mcp_${t.serverName}_${t.name}`,
       description: t.description || `Tool from MCP server ${t.serverName}`,
       inputSchema: t.inputSchema
     }));
-    const nativeTools = vscode4.lm.tools ? Array.from(vscode4.lm.tools).map((t) => ({
+    const mcpFilterResult = filterTools(rawMappedMcpTools, (t) => t.name, toolFilterConfig, baseTools.length);
+    const mappedMcpTools = mcpFilterResult.tools;
+    const rawNativeTools = vscode4.lm.tools ? Array.from(vscode4.lm.tools).map((t) => ({
       name: t.name,
       description: t.description || `Built-in VS Code tool ${t.name}`,
       inputSchema: t.inputSchema
     })) : [];
+    const nativeFilterResult = filterTools(
+      rawNativeTools,
+      (t) => t.name,
+      toolFilterConfig,
+      baseTools.length + mappedMcpTools.length
+    );
+    const nativeTools = nativeFilterResult.tools;
+    const totalTruncated = mcpFilterResult.truncatedCount + nativeFilterResult.truncatedCount;
+    if (totalTruncated > 0) {
+      this.logInfo(
+        `[Tools] Truncated ${totalTruncated} auto-discovered tool(s) to stay within maxTools (${toolFilterConfig.maxTools}). Configure githubCopilotApi.tools.include / exclude to customize.`
+      );
+    }
     const allTools = [...baseTools, ...mappedMcpTools, ...nativeTools];
     const toolChoice = payload?.tool_choice || payload?.function_call;
     const responseFormat = payload?.response_format;
@@ -88217,8 +88412,10 @@ IMPORTANT: You MUST respond with valid JSON only.No markdown, no explanation, ju
         () => this.invokeCopilotWithTools(messages, allTools, toolChoice, selectedModel)
       );
       if (result.toolCalls && result.toolCalls.length > 0) {
+        const mcpToolNames = new Set(mappedMcpTools.map((mt) => mt.name));
+        const nativeToolNames = new Set(nativeTools.map((nt) => nt.name));
         const handledToolCalls = result.toolCalls.filter(
-          (tc) => tc.name.startsWith("mcp_") || nativeTools.some((nt) => nt.name === tc.name)
+          (tc) => mcpToolNames.has(tc.name) || nativeToolNames.has(tc.name)
         );
         if (handledToolCalls.length > 0) {
           messages.push({
@@ -88236,7 +88433,7 @@ IMPORTANT: You MUST respond with valid JSON only.No markdown, no explanation, ju
           for (const tc of handledToolCalls) {
             try {
               let toolResult;
-              if (tc.name.startsWith("mcp_")) {
+              if (mcpToolNames.has(tc.name)) {
                 const parts = tc.name.split("_");
                 const serverName = parts[1];
                 const toolName = parts.slice(2).join("_");
@@ -88351,6 +88548,17 @@ IMPORTANT: You MUST respond with valid JSON only.No markdown, no explanation, ju
       system_fingerprint: null
     };
   }
+  /**
+   * Caps a tool list to the configured `maxTools` limit and logs if any tools were truncated.
+   */
+  capToolsForRequest(tools, logContext) {
+    const { maxTools } = getToolFilterConfig();
+    const { tools: cappedTools, truncatedCount } = capTools(tools, maxTools);
+    if (truncatedCount > 0) {
+      this.logInfo(`[${logContext}] Truncated ${truncatedCount} tool(s) to respect maxTools (${maxTools}).`);
+    }
+    return cappedTools;
+  }
   normalizeTools(tools) {
     if (!tools || !Array.isArray(tools) || tools.length === 0) {
       return void 0;
@@ -88411,7 +88619,7 @@ IMPORTANT: You MUST respond with valid JSON only.No markdown, no explanation, ju
       justification: "Copilot API Gateway"
     };
     if (tools && tools.length > 0) {
-      options.tools = tools;
+      options.tools = this.capToolsForRequest(tools, "Tools");
       if (toolChoice === "required" || toolChoice === "any") {
         options.toolMode = vscode4.LanguageModelChatToolMode.Required;
       } else {
@@ -95283,7 +95491,7 @@ function deactivate() {
 
 @microsoft/applicationinsights-common/dist/es5/applicationinsights-common.js:
   (*!
-   * Application Insights JavaScript SDK - Common, 3.4.4
+   * Application Insights JavaScript SDK - Common, 3.4.6
    * Copyright (c) Microsoft and contributors. All rights reserved.
    *)
   (*! https://github.com/nevware21/ts-utils v0.16.0 *)

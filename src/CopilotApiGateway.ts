@@ -38,10 +38,28 @@ import {
 	normalizeOpenAIToolCallHistory,
 	normalizeModelLookupKey
 } from './compatibility';
+import {
+	capTools,
+	filterTools,
+	normalizeToolFilterConfig,
+	type ToolFilterConfig
+} from './toolFilter';
 
 const COPILOT_CHAT_EXTENSION_ID = 'GitHub.copilot-chat';
 const COPILOT_CHAT_SEARCH_QUERY = '@id:GitHub.copilot-chat';
 const MAX_STRUCTURED_ANTHROPIC_TOOL_PAIRS = 8;
+
+/**
+ * Returns the configured tool filtering settings.
+ */
+function getToolFilterConfig(): ToolFilterConfig {
+	const cfg = vscode.workspace.getConfiguration('githubCopilotApi.tools');
+	return normalizeToolFilterConfig({
+		include: cfg.get<string[]>('include', []),
+		exclude: cfg.get<string[]>('exclude', []),
+		maxTools: cfg.get<number>('maxTools')
+	});
+}
 
 export class ApiError extends Error {
 	constructor(
@@ -2046,9 +2064,10 @@ export class CopilotApiGateway implements vscode.Disposable {
 		if (req.method === 'GET' && url.pathname === '/v1/tools') {
 			const mcpService = await this.ensureMcpService();
 			const mcpTools = mcpService ? await mcpService.getAllTools() : [];
-			const nativeTools = vscode.lm.tools ? Array.from(vscode.lm.tools) : [];
-			
-			const allTools = [
+			const rawNativeTools = vscode.lm.tools ? Array.from(vscode.lm.tools) : [];
+			const includeAll = url.searchParams.get('all') === 'true';
+
+			const combinedTools = [
 				...mcpTools.map(t => ({
 					type: 'function',
 					server: t.serverName,
@@ -2058,7 +2077,7 @@ export class CopilotApiGateway implements vscode.Disposable {
 						parameters: t.inputSchema || {}
 					}
 				})),
-				...nativeTools.map(t => ({
+				...rawNativeTools.map(t => ({
 					type: 'function',
 					server: 'vscode',
 					function: {
@@ -2069,9 +2088,13 @@ export class CopilotApiGateway implements vscode.Disposable {
 				}))
 			];
 
+			const filtered = includeAll
+				? combinedTools
+				: filterTools(combinedTools, t => t.function.name, getToolFilterConfig()).tools;
+
 			this.sendJson(res, 200, {
 				object: 'list',
-				data: allTools
+				data: filtered
 			});
 			return;
 		}
@@ -2713,7 +2736,7 @@ export class CopilotApiGateway implements vscode.Disposable {
 			// Build request options — pass tools if provided (Anthropic → VS Code LM format)
 			const streamOptions: vscode.LanguageModelChatRequestOptions = {};
 			if (payload.tools && payload.tools.length > 0) {
-				streamOptions.tools = payload.tools.map(t => ({
+				streamOptions.tools = this.capToolsForRequest(payload.tools, 'Anthropic').map(t => ({
 					name: t.name,
 					description: t.description || '',
 					inputSchema: t.input_schema
@@ -2990,7 +3013,7 @@ export class CopilotApiGateway implements vscode.Disposable {
 				justification: 'Processing streaming chat request via Copilot API Gateway'
 			};
 			if (tools && tools.length > 0) {
-				options.tools = tools;
+				options.tools = this.capToolsForRequest(tools, 'OpenAI Stream');
 				if (toolChoice === 'required' || toolChoice === 'any') {
 					options.toolMode = vscode.LanguageModelChatToolMode.Required;
 				} else {
@@ -3667,7 +3690,7 @@ export class CopilotApiGateway implements vscode.Disposable {
 			// Build request options — pass tools if provided (Anthropic → VS Code LM format)
 			const options: vscode.LanguageModelChatRequestOptions = {};
 			if (payload.tools && payload.tools.length > 0) {
-				options.tools = payload.tools.map(t => ({
+				options.tools = this.capToolsForRequest(payload.tools, 'Anthropic').map(t => ({
 					name: t.name,
 					description: t.description || '',
 					inputSchema: t.input_schema
@@ -3880,22 +3903,39 @@ export class CopilotApiGateway implements vscode.Disposable {
 		}
 
 		const baseTools = this.normalizeTools(payload?.tools || payload?.functions) || [];
+		const toolFilterConfig = getToolFilterConfig();
 
-		// Fetch MCP Tools (lazy load if available)
+		// Fetch MCP Tools (lazy load if available) and apply include/exclude/maxTools filtering
 		const mcpService = await this.ensureMcpService();
 		const mcpTools = mcpService ? await mcpService.getAllTools() : [];
-		const mappedMcpTools: vscode.LanguageModelChatTool[] = mcpTools.map(t => ({
+		const rawMappedMcpTools: vscode.LanguageModelChatTool[] = mcpTools.map(t => ({
 			name: `mcp_${t.serverName}_${t.name}`,
 			description: t.description || `Tool from MCP server ${t.serverName}`,
 			inputSchema: t.inputSchema
 		}));
+		const mcpFilterResult = filterTools(rawMappedMcpTools, t => t.name, toolFilterConfig, baseTools.length);
+		const mappedMcpTools = mcpFilterResult.tools;
 
-		// Fetch native VS Code tools
-		const nativeTools = vscode.lm.tools ? Array.from(vscode.lm.tools).map(t => ({
+		// Fetch native VS Code tools and apply include/exclude/maxTools filtering
+		const rawNativeTools: vscode.LanguageModelChatTool[] = vscode.lm.tools ? Array.from(vscode.lm.tools).map(t => ({
 			name: t.name,
 			description: t.description || `Built-in VS Code tool ${t.name}`,
 			inputSchema: t.inputSchema
 		})) : [];
+		const nativeFilterResult = filterTools(
+			rawNativeTools,
+			t => t.name,
+			toolFilterConfig,
+			baseTools.length + mappedMcpTools.length
+		);
+		const nativeTools = nativeFilterResult.tools;
+
+		const totalTruncated = mcpFilterResult.truncatedCount + nativeFilterResult.truncatedCount;
+		if (totalTruncated > 0) {
+			this.logInfo(
+				`[Tools] Truncated ${totalTruncated} auto-discovered tool(s) to stay within maxTools (${toolFilterConfig.maxTools}). Configure githubCopilotApi.tools.include / exclude to customize.`
+			);
+		}
 
 		const allTools = [...baseTools, ...mappedMcpTools, ...nativeTools];
 		const toolChoice = payload?.tool_choice || payload?.function_call;
@@ -3923,8 +3963,10 @@ export class CopilotApiGateway implements vscode.Disposable {
 			);
 
 			if (result.toolCalls && result.toolCalls.length > 0) {
-				const handledToolCalls = result.toolCalls.filter((tc: any) => 
-					tc.name.startsWith('mcp_') || nativeTools.some(nt => nt.name === tc.name)
+				const mcpToolNames = new Set(mappedMcpTools.map(mt => mt.name));
+				const nativeToolNames = new Set(nativeTools.map(nt => nt.name));
+				const handledToolCalls = result.toolCalls.filter((tc: any) =>
+					mcpToolNames.has(tc.name) || nativeToolNames.has(tc.name)
 				);
 
 				if (handledToolCalls.length > 0) {
@@ -3948,7 +3990,7 @@ export class CopilotApiGateway implements vscode.Disposable {
 					for (const tc of handledToolCalls) {
 						try {
 							let toolResult: any;
-							if (tc.name.startsWith('mcp_')) {
+							if (mcpToolNames.has(tc.name)) {
 								const parts = tc.name.split('_');
 								const serverName = parts[1];
 								const toolName = parts.slice(2).join('_');
@@ -4081,6 +4123,18 @@ export class CopilotApiGateway implements vscode.Disposable {
 		};
 	}
 
+	/**
+	 * Caps a tool list to the configured `maxTools` limit and logs if any tools were truncated.
+	 */
+	private capToolsForRequest<T>(tools: readonly T[], logContext: string): T[] {
+		const { maxTools } = getToolFilterConfig();
+		const { tools: cappedTools, truncatedCount } = capTools(tools, maxTools);
+		if (truncatedCount > 0) {
+			this.logInfo(`[${logContext}] Truncated ${truncatedCount} tool(s) to respect maxTools (${maxTools}).`);
+		}
+		return cappedTools;
+	}
+
 	private normalizeTools(tools: any): vscode.LanguageModelChatTool[] | undefined {
 		if (!tools || !Array.isArray(tools) || tools.length === 0) {
 			return undefined;
@@ -4160,7 +4214,8 @@ export class CopilotApiGateway implements vscode.Disposable {
 		};
 
 		if (tools && tools.length > 0) {
-			options.tools = tools;
+			// Enforce VS Code's 128-tool limit per request as a safety cap
+			options.tools = this.capToolsForRequest(tools, 'Tools');
 
 			// Set tool mode based on tool_choice
 			if (toolChoice === 'required' || toolChoice === 'any') {

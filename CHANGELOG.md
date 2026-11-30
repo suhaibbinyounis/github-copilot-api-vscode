@@ -6,6 +6,26 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-11-30
+
+### Added
+- **Tool include/exclude filters:** Added `githubCopilotApi.tools.include` and `githubCopilotApi.tools.exclude` glob settings (supporting `*` and `?` wildcards) applied to both `GET /v1/tools` (pass `?all=true` to inspect unfiltered tools) and language model requests (`sendRequest`), preventing the "Cannot have more than 128 tools per request" error when many extensions and MCP servers register tools. Thanks to [@montebove](https://github.com/montebove) for reporting this issue (#209).
+- **Configurable tool cap:** Added `githubCopilotApi.tools.maxTools` (default: `128`) to enforce the per-request tool limit across auto-discovered native VS Code and MCP tools while prioritizing client-provided tools.
+
+### Fixed
+- **Native `mcp_*` tool invocation:** Native VS Code LM tools whose names begin with `mcp_` are now dispatched through `vscode.lm.invokeTool` instead of assuming they belong to the gateway's `McpService`.
+
+### Dependencies
+- Bumped `@modelcontextprotocol/sdk` from 1.32.1 to 1.32.2 (#193)
+- Bumped `actions/setup-node` from 6.4.0 to 7.1.0 (#195)
+- Bumped `@types/node` from 26.6.5 to 26.6.6 (#197)
+- Bumped `@microsoft/applicationinsights-web` from 3.4.5 to 3.4.6 (#201)
+- Bumped `@microsoft/applicationinsights-common` from 3.4.5 to 3.4.6 (#202)
+- Bumped `eslint` from 10.13.0 to 10.15.0 (#205)
+- Bumped `ws` from 8.22.0 to 8.23.0 (#206)
+- Bumped `lint-staged` from 17.6.0 to 17.6.2 (#207)
+- Bumped `typescript-eslint` from 8.71.2 to 8.73.0 (#208)
+
 ## [2.15.5] - 2026-11-03
 
 ### Fixed
