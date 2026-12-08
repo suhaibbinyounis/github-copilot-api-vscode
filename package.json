@@ -89,7 +89,7 @@
     "@microsoft/applicationinsights-web": "^3.4.6",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@vscode/extension-telemetry": "^1.5.2",
-    "cloudflared": "^0.7.3",
+    "cloudflared": "^0.9.0",
     "selfsigned": "^5.5.0",
     "ws": "^8.23.0"
   },
